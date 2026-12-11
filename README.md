@@ -54,6 +54,25 @@ php -S localhost:8000 bin/router.php        # http://localhost:8000
 
 À chaque mise à jour du code, supprimer `cache/live.json*` : le cache se régénère tout seul.
 
+### Déploiement automatique (GitHub Actions)
+
+Chaque push sur `main` lance [.github/workflows/deploiement.yml](.github/workflows/deploiement.yml) :
+vérification de la syntaxe PHP, tests du calcul, envoi par `rsync` vers `www/` sur alwaysdata, vidage du cache,
+puis contrôle que le site répond et que `inc/config.php` reste interdit.
+On peut aussi le relancer à la main : onglet *Actions* > *Déploiement alwaysdata* > *Run workflow*.
+
+Mise en place, une seule fois :
+
+```bash
+ssh-keygen -t ed25519 -N "" -C "deploiement-github" -f ~/.ssh/deploy_tournoi
+ssh-copy-id -i ~/.ssh/deploy_tournoi.pub tournoirugby@ssh-tournoirugby.alwaysdata.net
+cat ~/.ssh/deploy_tournoi      # à copier dans le secret GitHub ALWAYSDATA_SSH_KEY
+```
+
+Le secret se crée dans *Settings > Secrets and variables > Actions > New repository secret*.
+Le serveur garde ses fichiers propres (`inc/config.php`, `cache/`, `sauvegardes/`), jamais écrasés.
+Les fichiers supprimés du dépôt ne sont pas supprimés du serveur : à faire à la main si besoin.
+
 Quota gratuit de 100 Mo : le code pèse moins de 1 Mo, la base quelques centaines de Ko. Penser à supprimer de temps en temps les vieilles sauvegardes dans `sauvegardes/`.
 
 ## Rôles

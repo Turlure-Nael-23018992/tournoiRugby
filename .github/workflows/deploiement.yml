@@ -1,0 +1,75 @@
+# Déploiement automatique sur alwaysdata à chaque push sur main.
+#
+# Prérequis (une seule fois) :
+#  1. Une paire de clés SSH dédiée au déploiement :  ssh-keygen -t ed25519 -N "" -f deploy_tournoi
+#  2. La clé PUBLIQUE (deploy_tournoi.pub) ajoutée sur alwaysdata dans ~/.ssh/authorized_keys
+#  3. La clé PRIVÉE (deploy_tournoi) dans GitHub : Settings > Secrets and variables > Actions
+#     > New repository secret, nom : ALWAYSDATA_SSH_KEY
+#
+# Le serveur garde ses propres fichiers : inc/config.php (identifiants), cache/, sauvegardes/.
+name: Déploiement alwaysdata
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploiement-alwaysdata
+  cancel-in-progress: false
+
+env:
+  SSH_HOTE: ssh-tournoirugby.alwaysdata.net
+  SSH_UTILISATEUR: tournoirugby
+  DOSSIER_DISTANT: www/
+  # Empreinte du serveur (vérifiée, évite une attaque de l'homme du milieu)
+  KNOWN_HOSTS: "ssh-tournoirugby.alwaysdata.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILFC808n0lKFAA1QsutTFWO+pNyuUo7I1FlCqLn60uO2"
+
+jobs:
+  deployer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérification de la syntaxe PHP
+        run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Tests du moteur de calcul
+        run: php bin/test_calc.php
+
+      - name: Préparation de la clé SSH
+        env:
+          CLE: ${{ secrets.ALWAYSDATA_SSH_KEY }}
+        run: |
+          if [ -z "$CLE" ]; then echo "::error::Secret ALWAYSDATA_SSH_KEY absent (voir l'en-tête du workflow)"; exit 1; fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$CLE" > ~/.ssh/id_deploiement
+          chmod 600 ~/.ssh/id_deploiement
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Envoi des fichiers
+        run: |
+          rsync -rlvz --checksum \
+            --exclude '.git/' --exclude '.github/' \
+            --exclude 'inc/config.php' --exclude 'inc/config.alwaysdata.php' \
+            --exclude 'cache/live.json*' --exclude 'cache/*.sqlite' --exclude 'sauvegardes/*.json' \
+            -e "ssh -i $HOME/.ssh/id_deploiement -o StrictHostKeyChecking=yes" \
+            ./ "$SSH_UTILISATEUR@$SSH_HOTE:$DOSSIER_DISTANT"
+
+      - name: Vidage du cache public (régénéré à la première visite)
+        run: |
+          ssh -i ~/.ssh/id_deploiement -o StrictHostKeyChecking=yes "$SSH_UTILISATEUR@$SSH_HOTE" \
+            "rm -f ${DOSSIER_DISTANT}cache/live.json ${DOSSIER_DISTANT}cache/live.json.gz"
+
+      - name: Vérification du site en ligne
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://tournoirugby.alwaysdata.net/)
+          echo "Page d'accueil : HTTP $code"
+          [ "$code" = "200" ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://tournoirugby.alwaysdata.net/inc/config.php)
+          echo "inc/config.php : HTTP $code (doit être 403)"
+          [ "$code" = "403" ]
+
+      - name: Nettoyage
+        if: always()
+        run: rm -f ~/.ssh/id_deploiement
