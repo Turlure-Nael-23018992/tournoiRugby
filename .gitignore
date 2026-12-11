@@ -1,0 +1,7 @@
+inc/config.php
+cache/*
+!cache/.htaccess
+!cache/.gitkeep
+sauvegardes/*
+!sauvegardes/.htaccess
+!sauvegardes/.gitkeep
