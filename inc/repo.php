@@ -198,7 +198,8 @@ function calculer_tout(PDO $db): array
 function apres_ecriture(PDO $db): array
 {
     $calc = calculer_tout($db);
-    if ($calc['_modifs']) {
+    $persistes = $calc['_modifs'];
+    if ($persistes) {
         $st = $db->prepare("UPDATE matchs SET equipe_a_id = ?, equipe_b_id = ?, version = version + 1
                             WHERE id = ? AND statut = 'a_venir'");
         foreach ($calc['_modifs'] as $id => [$a, $b]) {
@@ -207,6 +208,7 @@ function apres_ecriture(PDO $db): array
         $calc = calculer_tout($db);
     }
     regen_live_cache($calc);
+    $calc['_persistes'] = $persistes;
     return $calc;
 }
 
