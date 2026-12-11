@@ -1,4 +1,6 @@
 inc/config.php
+inc/config.*.php
+!inc/config.example.php
 cache/*
 !cache/.htaccess
 !cache/.gitkeep
